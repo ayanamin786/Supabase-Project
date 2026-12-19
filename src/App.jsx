@@ -36,6 +36,26 @@ const questions = [
   }
 ];
 
+const NAV = [
+  ["dashboard", "▦", "Dashboard"],
+  ["todos", "✓", "My Todos"],
+  ["quiz", "✎", "Quiz Challenge"],
+  ["math", "∑", "Math Game"],
+  ["notes", "▤", "My Notes"],
+  ["feedback", "✉", "Class Feedback"],
+  ["progress", "↗", "My Progress"]
+];
+
+const PAGE_TITLES = Object.fromEntries(NAV.map(([id, , title]) => [id, title]));
+
+function formatDate(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short"
+  });
+}
+
 function App() {
   const [user, setUser] = useState(null);
   const [authName, setAuthName] = useState("");
@@ -303,8 +323,19 @@ function App() {
     setMathResult("");
   }
 
-  function checkMath() {
+  function openPage(id) {
+    if (id === "quiz") {
+      startQuiz(); // always start a fresh quiz
+      return;
+    }
+    setPage(id);
+    if (id === "math") generateMath();
+  }
+
+  function checkMath(e) {
+    if (e) e.preventDefault();
     if (mathAnswer.trim() === "") return;
+    if (mathResult) return; // already answered - stops repeated point farming
 
     if (Number(mathAnswer) === mathQuestion.answer) {
       setMathResult("Correct answer!");
@@ -350,16 +381,19 @@ function App() {
             <h2>Enter your workspace</h2>
             <p>Enter your name and student ID to continue.</p>
 
-            <label>Full name</label>
+            <label htmlFor="auth-name">Full name</label>
             <input
+              id="auth-name"
+              autoComplete="name"
               value={authName}
               onChange={(e) => setAuthName(e.target.value)}
               placeholder="Your full name"
               required
             />
 
-            <label>Student ID</label>
+            <label htmlFor="auth-id">Student ID</label>
             <input
+              id="auth-id"
               value={studentId}
               onChange={(e) => setStudentId(e.target.value)}
               placeholder="e.g. STU-1001"
@@ -368,7 +402,7 @@ function App() {
             />
 
             {authMessage && (
-              <div className="notice">{authMessage}</div>
+              <div className="notice error" role="alert">{authMessage}</div>
             )}
 
             <button className="auth-submit" disabled={loading}>
@@ -409,26 +443,18 @@ function App() {
 
         <span className="menu-label">MENU</span>
 
-        {[
-          ["dashboard", "▦", "Dashboard"],
-          ["todos", "✓", "My Todos"],
-          ["quiz", "✎", "Quiz Challenge"],
-          ["math", "∑", "Math Game"],
-          ["notes", "▤", "My Notes"],
-          ["feedback", "✉", "Class Feedback"],
-          ["progress", "↗", "My Progress"]
-        ].map(([id, icon, title]) => (
-          <button
-            key={id}
-            className={`menu-item ${page === id ? "selected" : ""}`}
-            onClick={() => {
-              setPage(id);
-              if (id === "math") generateMath();
-            }}
-          >
-            <span>{icon}</span>{title}
-          </button>
-        ))}
+        <nav className="menu-list" aria-label="Main menu">
+          {NAV.map(([id, icon, title]) => (
+            <button
+              key={id}
+              className={`menu-item ${page === id ? "selected" : ""}`}
+              aria-current={page === id ? "page" : undefined}
+              onClick={() => openPage(id)}
+            >
+              <span aria-hidden="true">{icon}</span>{title}
+            </button>
+          ))}
+        </nav>
 
         <div className="sidebar-user">
           <div className="avatar">
@@ -438,7 +464,7 @@ function App() {
             <strong>{firstName}</strong>
             <span>Student account</span>
           </div>
-          <button onClick={logout} title="Logout">↪</button>
+          <button onClick={logout} title="Logout" aria-label="Log out">↪</button>
         </div>
       </aside>
 
@@ -449,7 +475,7 @@ function App() {
             <h1>
               {page === "dashboard"
                 ? `Good to see you, ${firstName}`
-                : page.charAt(0).toUpperCase() + page.slice(1)}
+                : PAGE_TITLES[page]}
             </h1>
             <p>Make today a productive learning day.</p>
           </div>
@@ -459,7 +485,11 @@ function App() {
           </div>
         </header>
 
-        {notice && <div className="notice">{notice}</div>}
+        {notice && (
+          <div className="toast" role="status" aria-live="polite">
+            {notice}
+          </div>
+        )}
 
         {page === "dashboard" && (
           <>
@@ -510,11 +540,7 @@ function App() {
                 <button
                   className="activity-card"
                   key={id}
-                  onClick={() => {
-                    setPage(id);
-                    if (id === "math") generateMath();
-                    if (id === "quiz") startQuiz();
-                  }}
+                  onClick={() => openPage(id)}
                 >
                   <span className="activity-icon">{icon}</span>
                   <h3>{title}</h3>
@@ -536,25 +562,45 @@ function App() {
                 value={todoTitle}
                 onChange={(e) => setTodoTitle(e.target.value)}
                 placeholder="What do you need to do?"
+                aria-label="New task"
               />
               <button>Add task</button>
             </form>
 
+            {todos.length > 0 && (
+              <div className="todo-progress">
+                <div className="todo-progress-text">
+                  <span>{completedTodos} of {todos.length} completed</span>
+                  <strong>{Math.round((completedTodos / todos.length) * 100)}%</strong>
+                </div>
+                <div className="progress-track">
+                  <div style={{ width: `${(completedTodos / todos.length) * 100}%` }} />
+                </div>
+              </div>
+            )}
+
             <div className="task-list">
               {todos.map((item) => (
-                <div className="task-item" key={item.id}>
+                <div className={`task-item ${item.completed ? "is-done" : ""}`} key={item.id}>
                   <input
                     type="checkbox"
                     checked={item.completed}
                     onChange={() => toggleTodo(item)}
+                    aria-label={`Mark "${item.title}" as ${item.completed ? "not done" : "done"}`}
                   />
-                  <span className={item.completed ? "task-done" : ""}>
+                  <span className={`task-title ${item.completed ? "task-done" : ""}`}>
                     {item.title}
                   </span>
-                  <button onClick={() => deleteTodo(item.id)}>Delete</button>
+                  <span className="meta">{formatDate(item.created_at)}</span>
+                  <button className="danger-link" onClick={() => deleteTodo(item.id)}>Delete</button>
                 </div>
               ))}
-              {!todos.length && <p className="empty">No tasks yet. Add your first task.</p>}
+              {!todos.length && (
+                <div className="empty">
+                  <span aria-hidden="true">✓</span>
+                  <p>No tasks yet. Add your first task above.</p>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -572,12 +618,14 @@ function App() {
                 </div>
                 <h2>{questions[questionIndex].question}</h2>
                 <div className="answer-list">
-                  {questions[questionIndex].options.map((option) => (
+                  {questions[questionIndex].options.map((option, i) => (
                     <button
                       key={option}
+                      aria-pressed={selectedAnswer === option}
                       className={selectedAnswer === option ? "answer selected-answer" : "answer"}
                       onClick={() => setSelectedAnswer(option)}
                     >
+                      <span className="answer-letter">{String.fromCharCode(65 + i)}</span>
                       {option}
                     </button>
                   ))}
@@ -615,19 +663,34 @@ function App() {
 
             {mathQuestion && (
               <>
-                <div className="math-question">{mathQuestion.text} = ?</div>
-                <input
-                  className="math-input"
-                  type="number"
-                  value={mathAnswer}
-                  onChange={(e) => setMathAnswer(e.target.value)}
-                  placeholder="Your answer"
-                />
-                {mathResult && <p className="math-result">{mathResult}</p>}
-                <div className="math-buttons">
-                  <button className="main-button" onClick={checkMath}>Check answer</button>
-                  <button className="secondary-button" onClick={generateMath}>Next question</button>
-                </div>
+                <form onSubmit={checkMath}>
+                  <div className="math-question">{mathQuestion.text} = ?</div>
+                  <input
+                    className="math-input"
+                    type="number"
+                    value={mathAnswer}
+                    onChange={(e) => setMathAnswer(e.target.value)}
+                    placeholder="Your answer"
+                    aria-label="Your answer"
+                    autoFocus
+                  />
+                  {mathResult && (
+                    <p
+                      className={`math-result ${mathResult.startsWith("Correct") ? "ok" : "bad"}`}
+                      role="status"
+                    >
+                      {mathResult}
+                    </p>
+                  )}
+                  <div className="math-buttons">
+                    <button type="submit" className="main-button" disabled={!!mathResult}>
+                      Check answer
+                    </button>
+                    <button type="button" className="secondary-button" onClick={generateMath}>
+                      Next question
+                    </button>
+                  </div>
+                </form>
               </>
             )}
           </section>
@@ -658,10 +721,19 @@ function App() {
                 <article className="note-card" key={note.id}>
                   <h3>{note.title}</h3>
                   <p>{note.content}</p>
-                  <button onClick={() => deleteNote(note.id)}>Delete</button>
+                  <div className="note-footer">
+                    <span className="meta">{formatDate(note.created_at)}</span>
+                    <button className="danger-link" onClick={() => deleteNote(note.id)}>Delete</button>
+                  </div>
                 </article>
               ))}
             </div>
+            {!notes.length && (
+              <div className="empty">
+                <span aria-hidden="true">▤</span>
+                <p>No notes yet. Write your first one above.</p>
+              </div>
+            )}
           </section>
         )}
 
@@ -688,11 +760,24 @@ function App() {
             <div className="task-list">
               {feedback.map((item) => (
                 <div className="feedback-item" key={item.id}>
-                  <strong>{item.subject}</strong>
+                  <div className="feedback-head">
+                    <strong>{item.subject}</strong>
+                    {item.status && (
+                      <span className={`badge badge-${String(item.status).toLowerCase()}`}>
+                        {item.status}
+                      </span>
+                    )}
+                  </div>
                   <p>{item.feedback}</p>
-                  <span>{item.status}</span>
+                  <span className="meta">{formatDate(item.created_at)}</span>
                 </div>
               ))}
+              {!feedback.length && (
+                <div className="empty">
+                  <span aria-hidden="true">✉</span>
+                  <p>No feedback sent yet.</p>
+                </div>
+              )}
             </div>
           </section>
         )}
@@ -722,13 +807,21 @@ function App() {
             </div>
 
             <h3 className="section-title">Quiz history</h3>
-            {scores.map((score) => (
-              <div className="task-item" key={score.id}>
-                <span>Quiz result</span>
-                <strong>{score.score}/{score.total} ({Math.round(score.score / score.total * 100)}%)</strong>
-              </div>
-            ))}
-            {!scores.length && <p className="empty">Complete a quiz to see your results here.</p>}
+            <div className="task-list">
+              {scores.map((score) => (
+                <div className="task-item history-item" key={score.id}>
+                  <span className="task-title">Quiz result</span>
+                  <span className="meta">{formatDate(score.created_at)}</span>
+                  <strong>{score.score}/{score.total} ({Math.round(score.score / score.total * 100)}%)</strong>
+                </div>
+              ))}
+              {!scores.length && (
+                <div className="empty">
+                  <span aria-hidden="true">↗</span>
+                  <p>Complete a quiz to see your results here.</p>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -742,5 +835,3 @@ function App() {
 }
 
 export default App;
-
-
